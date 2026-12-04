@@ -1,5 +1,5 @@
 import { LunaUnload, Tracer } from "@luna/core";
-import { MediaItem, PlayState } from "@luna/lib";
+import { MediaItem, PlayState, redux } from "@luna/lib";
 import { writeBridgeFile } from "./write.native";
 
 export const { trace } = Tracer("[RadiantBridge]");
@@ -115,6 +115,58 @@ const loadTrack = async (trackId: string) => {
 	writeState(true);
 };
 
+// ── Crossfade ──────────────────────────────────────────────────────────────
+// Radiant Lyrics (cover-swap/art-wave.ts) starts its cover transition when
+// TIDAL's crossfade starts and lets it run as long as the crossfade. Same
+// detection: a new player starts while another is within the crossfade of its
+// end. Only the web player crossfades, and only when playing locally.
+
+const PLAYER_MEDIA = "#tidal-player-root video, #tidal-player-root audio";
+
+const crossfadeMs = (): number => {
+	if ("NativePlayerComponent" in window) return 0;
+	try {
+		const state = redux.store.getState() as any;
+		if (state.activePlayer?.activePlayer !== "PLAYER_SDK") return 0;
+		const ms = Math.max(0, Number(state.settings?.crossfadeInMs) || 0);
+		return state.settings?.crossfadeEnabled && ms > 0 ? ms : 0;
+	} catch {
+		return 0;
+	}
+};
+
+const secondsLeft = (except: EventTarget | null, withinS: number): number | null => {
+	for (const el of document.querySelectorAll<HTMLMediaElement>(PLAYER_MEDIA)) {
+		if (el === except || el.paused || !Number.isFinite(el.duration)) continue;
+		const left = (el.duration - el.currentTime) / (el.playbackRate || 1);
+		if (left > 0 && left <= withinS) return left;
+	}
+	return null;
+};
+
+let crossfade: { coverUrl: string; at: number; spanMs: number } | null = null;
+
+const onPlay = (e: Event) => {
+	const el = e.target;
+	if (!(el instanceof HTMLMediaElement) || el.currentTime > 1 || !el.closest("#tidal-player-root")) return;
+	const ms = crossfadeMs();
+	if (!ms) return;
+	const left = secondsLeft(el, ms / 1000 + 1);
+	if (left === null) return;
+	const at = Date.now();
+	const spanMs = Math.max(300, Math.min(ms, left * 1000));
+	PlayState.nextMediaItem()
+		.then((next) => next?.coverUrl({ res: "1280" }))
+		.then((coverUrl) => {
+			if (!coverUrl || Date.now() >= at + spanMs) return;
+			crossfade = { coverUrl, at, spanMs };
+			writeState(true);
+		})
+		.catch(() => {});
+};
+document.addEventListener("play", onPlay, true);
+unloads.add(() => document.removeEventListener("play", onPlay, true));
+
 const writeState = (force = false) => {
 	const time = currentTime();
 	const playing = PlayState.playing;
@@ -134,6 +186,7 @@ const writeState = (force = false) => {
 		isrc: track?.isrc ?? "",
 		positionMs: time * 1000,
 		playing,
+		crossfade,
 		at: Date.now(),
 	});
 };
