@@ -17,7 +17,7 @@
 		"@types/react-dom": "^19.3.0",
 		"concurrently": "^9.2.5",
 		"http-server": "^14.1.1",
-		"luna": "github:Inrixia/TidaLuna#81369c7032c9fe37d2ae37c514c355accb86377b",
+		"luna": "github:Inrixia/TidaLuna#f6bb983f2df55533db1ac3fe52ca21a93e4c7fa2",
 		"oby": "^15.1.2",
 		"rimraf": "^6.1.4",
 		"tsx": "^4.23.15",
