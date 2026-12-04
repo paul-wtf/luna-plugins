@@ -7,6 +7,9 @@ Custom plugins for **[Tidal Luna](https://github.com/Inrixia/TidaLuna)**.
 ### 1. Link Copy
 Easily copy Spotify, Deezer, YouTube Music and Apple Music links for any track directly from the context menu or share menu. The links come from [linkhop](https://github.com/paul-wtf/linkhop).
 
+### 2. Radiant Bridge
+Passes what [Radiant Lyrics](https://github.com/meowarex/TidalLuna-Plugins) fetches on to programs outside Tidal. It copies the lyrics responses Radiant Lyrics receives and writes them, with the current track, position and play state, to `$XDG_RUNTIME_DIR/radiant-bridge/` (`lyrics.json`, `state.json`). It sends no requests of its own and needs Radiant Lyrics installed.
+
 ## Getting Started
 
 ### 1. Clone the Repository
