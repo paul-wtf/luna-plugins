@@ -101,17 +101,21 @@ let lastPlaying = false;
 let lastTrackId = "";
 let track: { trackId: string; title: string; artist: string; isrc: string } | null = null;
 
-const loadTrack = async (trackId: string) => {
-	const item = await MediaItem.fromPlaybackContext().catch(() => undefined);
-	const tidal = item?.tidalItem;
-	if (!tidal || String(tidal.id) !== trackId) return;
+const describe = (item: MediaItem) => {
+	const tidal = item.tidalItem;
 	const version = (tidal as { version?: string }).version;
-	track = {
-		trackId,
+	return {
+		trackId: String(tidal.id),
 		title: version ? `${tidal.title} (${version})` : (tidal.title ?? ""),
 		artist: tidal.artist?.name ?? tidal.artists?.[0]?.name ?? "",
 		isrc: tidal.isrc ?? "",
 	};
+};
+
+const loadTrack = async (trackId: string) => {
+	const item = await MediaItem.fromPlaybackContext().catch(() => undefined);
+	if (!item?.tidalItem || String(item.tidalItem.id) !== trackId) return;
+	track = describe(item);
 	writeState(true);
 };
 
@@ -144,7 +148,8 @@ const secondsLeft = (except: EventTarget | null, withinS: number): number | null
 	return null;
 };
 
-let crossfade: { coverUrl: string; at: number; spanMs: number } | null = null;
+let crossfade: { coverUrl: string; at: number; spanMs: number; trackId: string; title: string; artist: string } | null =
+	null;
 
 const onPlay = (e: Event) => {
 	const el = e.target;
@@ -156,10 +161,12 @@ const onPlay = (e: Event) => {
 	const at = Date.now();
 	const spanMs = Math.max(300, Math.min(ms, left * 1000));
 	PlayState.nextMediaItem()
-		.then((next) => next?.coverUrl({ res: "1280" }))
-		.then((coverUrl) => {
+		.then(async (next) => {
+			if (!next?.tidalItem) return;
+			const coverUrl = await next.coverUrl({ res: "1280" });
 			if (!coverUrl || Date.now() >= at + spanMs) return;
-			crossfade = { coverUrl, at, spanMs };
+			const { trackId, title, artist } = describe(next);
+			crossfade = { coverUrl, at, spanMs, trackId, title, artist };
 			writeState(true);
 		})
 		.catch(() => {});
